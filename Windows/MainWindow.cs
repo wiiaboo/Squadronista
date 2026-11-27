@@ -1,7 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
-using Dalamud.Game.Text;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
@@ -12,12 +11,10 @@ using LLib.GameUI;
 using LLib.ImGui;
 using Squadronista.Solver;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Text.Json;
 
 #nullable enable
 namespace Squadronista.Windows;
@@ -28,6 +25,7 @@ internal sealed class MainWindow : LWindow, IDisposable
     private readonly IPluginLog _pluginLog;
     private readonly IAddonLifecycle _addonLifecycle;
     private readonly IGameGui _gameGui;
+    private bool _squadronJsonCopied;
 
     public MainWindow(
         SquadronistaPlugin plugin,
@@ -40,17 +38,17 @@ internal sealed class MainWindow : LWindow, IDisposable
         _pluginLog = pluginLog;
         _addonLifecycle = addonLifecycle;
         _gameGui = gameGui;
-        
+
         Position = new Vector2(100f, 100f);
         PositionCondition = ImGuiCond.FirstUseEver;
         Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
-        
+
         SizeConstraints = new Window.WindowSizeConstraints
         {
             MinimumSize = new Vector2(150f, 50f),
             MaximumSize = new Vector2(9999f, 9999f)
         };
-        
+
         _addonLifecycle.RegisterListener(AddonEvent.PostSetup, "GcArmyExpedition", ExpeditionPostSetup);
         _addonLifecycle.RegisterListener(AddonEvent.PreFinalize, "GcArmyExpedition", ExpeditionPreFinalize);
         _addonLifecycle.RegisterListener(AddonEvent.PostUpdate, "GcArmyExpedition", ExpeditionPostUpdate);
@@ -60,7 +58,7 @@ internal sealed class MainWindow : LWindow, IDisposable
     {
         IsOpen = true;
         _pluginLog.Information("Opening GC member list...");
-        
+
         var atkValues = stackalloc AtkValue[6];
         atkValues[0] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 13 };
         atkValues[1] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
@@ -68,7 +66,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         atkValues[3] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
         atkValues[4] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
         atkValues[5] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
-        
+
         var addon = (AddonGcArmyExpedition*)args.Addon.Address;
         addon->AtkUnitBase.FireCallback(6U, atkValues, false);
     }
@@ -83,10 +81,10 @@ internal sealed class MainWindow : LWindow, IDisposable
         short width = 0, height = 0;
         unitBase->GetSize(&width, &height, true);
         x += width;
-        
+
         if (Position.HasValue && (short)Position.Value.X == x && (short)Position.Value.Y == y)
             return;
-            
+
         Position = new Vector2(x, y);
     }
 
@@ -100,7 +98,9 @@ internal sealed class MainWindow : LWindow, IDisposable
         }
 
         var selectedMission = _plugin.AvailableMissions.FirstOrDefault(x => x.Id == Utils.SelectedMission);
-        if(selectedMission == null) return;
+        if (selectedMission == null)
+            return;
+
         if (_plugin.CurrentSquadronMissionResults == null)
         {
             ImGui.Text("Rebuilding...");
@@ -121,9 +121,30 @@ internal sealed class MainWindow : LWindow, IDisposable
             return;
         }
 
-        // Display mission name with requirements in parentheses
         ImGui.Text($"{selectedMission.Name} ({missionResults.MissionAttributes.PhysicalAbility} / {missionResults.MissionAttributes.MentalAbility} / {missionResults.MissionAttributes.TacticalAbility})");
-        
+
+        if (ImGui.Button("Copy Squadron JSON"))
+        {
+            var squadronJson = JsonSerializer.Serialize(
+                state.Members.Select(member => new
+                {
+                    member.Name,
+                    member.Level,
+                    Physical = member.PhysicalAbility,
+                    Mental = member.MentalAbility,
+                    Tactical = member.TacticalAbility
+                }),
+                new JsonSerializerOptions { WriteIndented = true });
+
+            ImGui.SetClipboardText(squadronJson);
+            _squadronJsonCopied = true;
+        }
+
+        if (_squadronJsonCopied)
+            ImGui.SameLine();
+        if (_squadronJsonCopied)
+            ImGui.TextDisabled("Copied!");
+
         var task = missionResults.TaskResult;
         if (task != null && task.IsCompletedSuccessfully())
         {
@@ -176,7 +197,6 @@ internal sealed class MainWindow : LWindow, IDisposable
             return;
         }
 
-        // Calculate totals
         var totalPhysical = bestResult.Members.Sum(m => m.PhysicalAbility);
         var totalMental = bestResult.Members.Sum(m => m.MentalAbility);
         var totalTactical = bestResult.Members.Sum(m => m.TacticalAbility);
@@ -188,7 +208,6 @@ internal sealed class MainWindow : LWindow, IDisposable
             totalTactical += state.Bonus.TacticalAbility;
         }
 
-        // Calculate success rate
         var successRate = CalculateSuccessRate(
             totalPhysical, totalMental, totalTactical,
             missionResults.MissionAttributes.PhysicalAbility,
@@ -196,14 +215,12 @@ internal sealed class MainWindow : LWindow, IDisposable
             missionResults.MissionAttributes.TacticalAbility,
             bestResult.MatchingAttributes);
 
-        // Display success rate with color
-        var rateColor = successRate >= 100 ? ImGuiColors.HealerGreen : 
-                       successRate >= 80 ? ImGuiColors.DalamudYellow : 
-                       ImGuiColors.DalamudRed;
+        var rateColor = successRate >= 100 ? ImGuiColors.HealerGreen :
+                        successRate >= 80 ? ImGuiColors.DalamudYellow :
+                        ImGuiColors.DalamudRed;
         ImGui.TextColored(rateColor, $"{successRate}%%");
         ImGui.SameLine();
-        
-        // Display training status
+
         var trainingCount = bestResult.Trainings.Count(t => t != null);
         if (trainingCount == 0)
         {
@@ -214,22 +231,16 @@ internal sealed class MainWindow : LWindow, IDisposable
             ImGui.Text($"{trainingCount} training{(trainingCount > 1 ? "s" : "")}");
         }
 
-        // Display squad members header
         ImGui.Text("Squadron Members (Lv35)");
-
-        // Display each member with their individual stats
         foreach (var member in bestResult.Members)
         {
             ImGui.Indent();
             ImGui.TextColored(ImGuiColors.HealerGreen, member.Name);
-            
-            // Display member's individual stats in smaller text
             ImGui.SameLine();
             ImGui.TextDisabled($"({member.PhysicalAbility}/{member.MentalAbility}/{member.TacticalAbility})");
             ImGui.Unindent();
         }
 
-        // Display trainings if any
         if (trainingCount > 0)
         {
             ImGui.Spacing();
@@ -241,16 +252,14 @@ internal sealed class MainWindow : LWindow, IDisposable
             }
         }
 
-        // Display final stats
         ImGui.Spacing();
         ImGui.Text("Final Stats: ");
         ImGui.SameLine();
-        
-        // Color code each stat based on whether it meets the requirement
+
         var physColor = totalPhysical >= missionResults.MissionAttributes.PhysicalAbility ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed;
         var mentColor = totalMental >= missionResults.MissionAttributes.MentalAbility ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed;
         var tactColor = totalTactical >= missionResults.MissionAttributes.TacticalAbility ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed;
-        
+
         ImGui.TextColored(physColor, totalPhysical.ToString());
         ImGui.SameLine();
         ImGui.Text(" / ");
@@ -266,23 +275,22 @@ internal sealed class MainWindow : LWindow, IDisposable
                                      int physicalReq, int mentalReq, int tacticalReq,
                                      int matchingAttributes)
     {
-        int matchCount = 0;
+        var matchCount = 0;
         if (physicalTotal >= physicalReq) matchCount++;
         if (mentalTotal >= mentalReq) matchCount++;
         if (tacticalTotal >= tacticalReq) matchCount++;
-        
+
         if (matchCount >= matchingAttributes)
         {
-            // Calculate bonus based on how much we exceed requirements
             var physicalBonus = Math.Max(0, physicalTotal - physicalReq);
             var mentalBonus = Math.Max(0, mentalTotal - mentalReq);
             var tacticalBonus = Math.Max(0, tacticalTotal - tacticalReq);
             var totalBonus = physicalBonus + mentalBonus + tacticalBonus;
-            
+
             return Math.Min(100, 60 + (totalBonus / 3));
         }
-        
-        return 50; // Base rate if requirements not met
+
+        return 50;
     }
 
     public void Dispose()
