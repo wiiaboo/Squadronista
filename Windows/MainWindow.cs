@@ -40,7 +40,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         _pluginLog = pluginLog;
         _addonLifecycle = addonLifecycle;
         _gameGui = gameGui;
-        
+
         Position = new Vector2(100f, 100f);
         PositionCondition = ImGuiCond.FirstUseEver;
         Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
@@ -60,15 +60,15 @@ internal sealed class MainWindow : LWindow, IDisposable
     {
         IsOpen = true;
         _pluginLog.Information("Opening GC member list...");
-        
+
         var atkValues = stackalloc AtkValue[6];
-        atkValues[0] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 13 };
-        atkValues[1] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
-        atkValues[2] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
-        atkValues[3] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
-        atkValues[4] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
-        atkValues[5] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.ValueType.Int, Int = 0 };
-        
+        atkValues[0] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 13 };
+        atkValues[1] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
+        atkValues[2] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
+        atkValues[3] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
+        atkValues[4] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
+        atkValues[5] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
+
         var addon = (AddonGcArmyExpedition*)args.Addon.Address;
         addon->AtkUnitBase.FireCallback(6U, atkValues, false);
     }
@@ -80,13 +80,13 @@ internal sealed class MainWindow : LWindow, IDisposable
         var unitBase = (AtkUnitBase*)args.Addon.Address;
         short x = 0, y = 0;
         unitBase->GetPosition(&x, &y);
-        short width = 0, height = 0;
+        ushort width = 0, height = 0;
         unitBase->GetSize(&width, &height, true);
-        x += width;
-        
+        x += (short)width;
+
         if (Position.HasValue && (short)Position.Value.X == x && (short)Position.Value.Y == y)
             return;
-            
+
         Position = new Vector2(x, y);
     }
 
@@ -100,7 +100,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         }
 
         var selectedMission = _plugin.AvailableMissions.FirstOrDefault(x => x.Id == Utils.SelectedMission);
-        if(selectedMission == null) return;
+        if (selectedMission == null) return;
         if (_plugin.CurrentSquadronMissionResults == null)
         {
             ImGui.Text("Rebuilding...");
@@ -123,7 +123,7 @@ internal sealed class MainWindow : LWindow, IDisposable
 
         // Display mission name with requirements in parentheses
         ImGui.Text($"{selectedMission.Name} ({missionResults.MissionAttributes.PhysicalAbility} / {missionResults.MissionAttributes.MentalAbility} / {missionResults.MissionAttributes.TacticalAbility})");
-        
+
         var task = missionResults.TaskResult;
         if (task != null && task.IsCompletedSuccessfully())
         {
@@ -197,12 +197,12 @@ internal sealed class MainWindow : LWindow, IDisposable
             bestResult.MatchingAttributes);
 
         // Display success rate with color
-        var rateColor = successRate >= 100 ? ImGuiColors.HealerGreen : 
-                       successRate >= 80 ? ImGuiColors.DalamudYellow : 
+        var rateColor = successRate >= 100 ? ImGuiColors.HealerGreen :
+                       successRate >= 80 ? ImGuiColors.DalamudYellow :
                        ImGuiColors.DalamudRed;
         ImGui.TextColored(rateColor, $"{successRate}%%");
         ImGui.SameLine();
-        
+
         // Display training status
         var trainingCount = bestResult.Trainings.Count(t => t != null);
         if (trainingCount == 0)
@@ -222,7 +222,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         {
             ImGui.Indent();
             ImGui.TextColored(ImGuiColors.HealerGreen, member.Name);
-            
+
             // Display member's individual stats in smaller text
             ImGui.SameLine();
             ImGui.TextDisabled($"({member.PhysicalAbility}/{member.MentalAbility}/{member.TacticalAbility})");
@@ -245,12 +245,12 @@ internal sealed class MainWindow : LWindow, IDisposable
         ImGui.Spacing();
         ImGui.Text("Final Stats: ");
         ImGui.SameLine();
-        
+
         // Color code each stat based on whether it meets the requirement
         var physColor = totalPhysical >= missionResults.MissionAttributes.PhysicalAbility ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed;
         var mentColor = totalMental >= missionResults.MissionAttributes.MentalAbility ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed;
         var tactColor = totalTactical >= missionResults.MissionAttributes.TacticalAbility ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed;
-        
+
         ImGui.TextColored(physColor, totalPhysical.ToString());
         ImGui.SameLine();
         ImGui.Text(" / ");
@@ -270,7 +270,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         if (physicalTotal >= physicalReq) matchCount++;
         if (mentalTotal >= mentalReq) matchCount++;
         if (tacticalTotal >= tacticalReq) matchCount++;
-        
+
         if (matchCount >= matchingAttributes)
         {
             // Calculate bonus based on how much we exceed requirements
@@ -278,10 +278,10 @@ internal sealed class MainWindow : LWindow, IDisposable
             var mentalBonus = Math.Max(0, mentalTotal - mentalReq);
             var tacticalBonus = Math.Max(0, tacticalTotal - tacticalReq);
             var totalBonus = physicalBonus + mentalBonus + tacticalBonus;
-            
+
             return Math.Min(100, 60 + (totalBonus / 3));
         }
-        
+
         return 50; // Base rate if requirements not met
     }
 
