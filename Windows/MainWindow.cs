@@ -18,6 +18,8 @@ using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.Json;
+using System.Collections.Frozen;
 
 #nullable enable
 namespace Squadronista.Windows;
@@ -44,13 +46,13 @@ internal sealed class MainWindow : LWindow, IDisposable
         Position = new Vector2(100f, 100f);
         PositionCondition = ImGuiCond.FirstUseEver;
         Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
-        
-        SizeConstraints = new Window.WindowSizeConstraints
-        {
-            MinimumSize = new Vector2(150f, 50f),
-            MaximumSize = new Vector2(9999f, 9999f)
-        };
-        
+
+        //SizeConstraints = new Window.WindowSizeConstraints
+        //{
+        //    MinimumSize = new Vector2(150f, 50f),
+        //    MaximumSize = new Vector2(9999f, 9999f)
+        //};
+
         _addonLifecycle.RegisterListener(AddonEvent.PostSetup, "GcArmyExpedition", ExpeditionPostSetup);
         _addonLifecycle.RegisterListener(AddonEvent.PreFinalize, "GcArmyExpedition", ExpeditionPreFinalize);
         _addonLifecycle.RegisterListener(AddonEvent.PostUpdate, "GcArmyExpedition", ExpeditionPostUpdate);
@@ -62,12 +64,12 @@ internal sealed class MainWindow : LWindow, IDisposable
         _pluginLog.Information("Opening GC member list...");
 
         var atkValues = stackalloc AtkValue[6];
-        atkValues[0] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 13 };
-        atkValues[1] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
-        atkValues[2] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
-        atkValues[3] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
-        atkValues[4] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
-        atkValues[5] = new AtkValue { Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int, Int = 0 };
+        atkValues[0] = new AtkValue { Type = AtkValueType.Int, Int = 13 };
+        atkValues[1] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
+        atkValues[2] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
+        atkValues[3] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
+        atkValues[4] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
+        atkValues[5] = new AtkValue { Type = AtkValueType.Int, Int = 0 };
 
         var addon = (AddonGcArmyExpedition*)args.Addon.Address;
         addon->AtkUnitBase.FireCallback(6U, atkValues, false);
@@ -120,6 +122,34 @@ internal sealed class MainWindow : LWindow, IDisposable
             ImGui.Text("Squadron state is null");
             return;
         }
+
+        
+        if (ImGui.Button("Copy Squadron JSON"))
+        {
+            var squadronJson = new 
+            {
+                recruits = state.Members
+                    .OrderBy(member => member.EnlistmentTimestamp)
+                    .Select((member, idx) => new {idx, recruit = member.ToJson()})
+                    .ToDictionary(member => member.idx + 1, member => member.recruit),
+                rank = state.Bonus?.Cap ?? 0,
+                mission = missionResults.Mission.Id switch {
+                    <=15 => missionResults.Mission.Id-1,
+                    _ => missionResults.Mission.Id-2
+                },
+                missionLevel = missionResults.Mission.Level,
+                weeklySelect = missionResults.WeeklySelectParam,
+                requirements = new List<int> { missionResults.MissionAttributes.PhysicalAbility, missionResults.MissionAttributes.MentalAbility, missionResults.MissionAttributes.TacticalAbility },
+                training = new List<int> { state.Bonus?.PhysicalAbility ?? 0, state.Bonus?.MentalAbility ?? 0, state.Bonus?.TacticalAbility ?? 0 },
+                missionAffinities = missionResults.MissionAffinities
+            };
+
+            ImGui.SetClipboardText(JsonSerializer.Serialize(squadronJson, new JsonSerializerOptions {
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                WriteIndented = true
+            }));
+        }
+
 
         // Display mission name with requirements in parentheses
         ImGui.Text($"{selectedMission.Name} ({missionResults.MissionAttributes.PhysicalAbility} / {missionResults.MissionAttributes.MentalAbility} / {missionResults.MissionAttributes.TacticalAbility})");
@@ -260,6 +290,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         ImGui.Text(" / ");
         ImGui.SameLine();
         ImGui.TextColored(tactColor, totalTactical.ToString());
+        ImGui.SameLine();
     }
 
     private static int CalculateSuccessRate(int physicalTotal, int mentalTotal, int tacticalTotal,

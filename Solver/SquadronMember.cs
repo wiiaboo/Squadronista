@@ -2,7 +2,6 @@ using Dalamud.Plugin.Services;
 using ECommons;
 using ECommons.Logging;
 using Lumina.Excel.Sheets;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -14,14 +13,20 @@ public sealed record SquadronMember
     public required string Name { get; init; }
     public required int Level { get; init; }
     public required uint ClassJob { get; init; }
+    public string ClassJobName { get; init; } = string.Empty;
     public required Race Race { get; init; }
     public required uint Experience { get; init; }
     public int PhysicalAbility { get; init; }
     public int MentalAbility { get; init; }
     public int TacticalAbility { get; init; }
+    public required ActiveTrait ActiveTrait { get; init; }
+    public required ActiveTraitCond ActiveTraitCond { get; init; }
+    public required int BonusChance { get; init; }
+    public required int EnlistmentTimestamp { get; init; }
+    public bool ToAll { get; init; }
     public IReadOnlyList<(byte, byte, byte)>? GrowthParams { get; init; }
 
-    public static SquadronMember Create(string name, int level, uint classJob, Race race, uint experience)
+    public static SquadronMember Create(string name, int level, uint classJob, Race race, uint experience, ActiveTraitCond activeTraitCond, int bonusChance, ActiveTrait activeTrait, int enlistmentTimestamp)
     {
         return new SquadronMember
         {
@@ -29,7 +34,19 @@ public sealed record SquadronMember
             Level = level,
             ClassJob = classJob,
             Race = race,
-            Experience = experience
+            Experience = experience,
+            ActiveTraitCond = activeTraitCond,
+            BonusChance = bonusChance,
+            ActiveTrait = activeTrait,
+            ToAll = activeTrait switch
+            {
+                ActiveTrait.PhysicalToAll => true,
+                ActiveTrait.MentalToAll => true,
+                ActiveTrait.TacticalToAll => true,
+                ActiveTrait.ExperienceToAll => true,
+                _ => false
+            },
+            EnlistmentTimestamp = enlistmentTimestamp
         };
     }
 
@@ -58,7 +75,8 @@ public sealed record SquadronMember
             PhysicalAbility = physicalAbility,
             MentalAbility = mentalAbility,
             TacticalAbility = tacticalAbility,
-            GrowthParams = paramsList
+            GrowthParams = paramsList,
+            ClassJobName = dataManager.GetExcelSheet<ClassJob>()?.FirstOrDefault(x => x.RowId == classJob).Name.ToString().ToLowerInvariant() ?? ""
         };
     }
 
@@ -69,6 +87,31 @@ public sealed record SquadronMember
             PhysicalAbility = PhysicalAbility,
             MentalAbility = MentalAbility,
             TacticalAbility = TacticalAbility
+        };
+    }
+
+    object[] Chemistry
+    {
+        get
+        {
+            if (ActiveTrait == ActiveTrait.None)
+                return [];
+
+            return [ActiveTraitCond.ToJSONString(), BonusChance, ActiveTrait.ToJSONString(), ToAll];
+        }
+    }
+
+    public object ToJson()
+    {
+        return new
+        {
+            used = true,
+            @class = ClassJobName,
+            level = Level,
+            race = Race.ToJSONString(),
+            name = Name,
+            exp = Experience,
+            chemistry = Chemistry,
         };
     }
 }

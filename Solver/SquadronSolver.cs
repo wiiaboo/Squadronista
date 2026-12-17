@@ -147,8 +147,7 @@ public sealed class SquadronSolver
     int physicalAbility = this._state.Bonus.PhysicalAbility;
     int mentalAbility = this._state.Bonus.MentalAbility;
     int tacticalAbility = this._state.Bonus.TacticalAbility;
-    IReadOnlyList<Training> source;
-    if (this._calculatedTrainings.TryGetValue(result.Bonus, out source))
+    if (this._calculatedTrainings.TryGetValue(result.Bonus, out IReadOnlyList<Training>? source) && source is not null)
     {
       result.Trainings = source;
       result.TrainingsCalculated = true;

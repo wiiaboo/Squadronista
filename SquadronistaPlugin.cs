@@ -5,24 +5,27 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Memory;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Dalamud.Utility;
 using ECommons;
 using ECommons.ExcelServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using FFXIVClientStructs.Interop;
 using Lumina.Excel.Sheets;
 using Squadronista.Solver;
 using Squadronista.Windows;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using ValueType = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType;
 
 #nullable enable
 namespace Squadronista;
 
-public sealed class SquadronistaPlugin : IDalamudPlugin
+public sealed partial class SquadronistaPlugin : IDalamudPlugin
 {
     private readonly WindowSystem _windowSystem = new WindowSystem(nameof(SquadronistaPlugin));
     private readonly IDalamudPluginInterface _pluginInterface;
@@ -176,6 +179,8 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
             var physical = 0;
             var mental = 0;
             var tactical = 0;
+            var bonusChanceString = "";
+            var bonusChance = 0;
 
             for (int z = 0; z < memberCount && z < 8; z++)
             {
@@ -189,6 +194,16 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
                         physical = n->AtkValues[13 + z * 15].Int;
                         mental = n->AtkValues[14 + z * 15].Int;
                         tactical = n->AtkValues[15 + z * 15].Int;
+                        bonusChanceString = (string)n->AtkValues[16 + z * 15].String;
+                        // Extract bonus chance from bonusChanceString, it'll be a String containing an integer value immediatelly followed by a percent sign
+                        // Example: "when accompanying a marauder, physical ability for all squadron members is increased by 3%"
+                        var bonusChanceMatch = PercentageExtractorRegex.Match(bonusChanceString);
+                        if (bonusChanceMatch.Success)
+                            _ = int.TryParse(bonusChanceMatch.Groups[1].Value, out bonusChance);
+                        // If bonusChanceString contains "As mission affinity is at maximum", divide the bonus chance by 2
+                        if (bonusChanceString.Contains("As mission affinity is at maximum"))
+                            bonusChance /= 2;
+
                         break;
                     }
                 }
@@ -204,6 +219,11 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
                 Mental {mental}
                 Tactical {tactical}
                 Experience {member->Experience}
+                ActiveTrait {member->ActiveTrait}
+                ActiveTraitCond {member->ActiveTraitCond}
+                BonusChance {bonusChance}
+                BonusChanceString {bonusChanceString}
+                EnlistmentTimestamp {member->EnlistmentTimestamp}
                 """);
 
             members.Add(SquadronMember.Create(
@@ -211,7 +231,11 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
                 member->Level,
                 member->ClassJob,
                 (Solver.Race)member->Race,
-                member->Experience
+                member->Experience,
+                (ActiveTraitCond)member->ActiveTraitCond,
+                bonusChance,
+                (ActiveTrait)member->ActiveTrait,
+                member->EnlistmentTimestamp
             ).CalculateGrowth(
                 _dataManager,
                 member->ClassJob,
@@ -228,8 +252,22 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
             PhysicalAbility = gcArmyManager->Data->BonusPhysical,
             MentalAbility = gcArmyManager->Data->BonusMental,
             TacticalAbility = gcArmyManager->Data->BonusTactical,
-            Cap = 0
+            Cap = gcArmyManager->Data->Progress switch
+            {
+                <= 7 => 120,
+                <= 11 => 200,
+                <= 14 => 280,
+                <= 19 => 400,
+                _ => 200
+            }
         };
+
+        _pluginLog.Debug($"""
+                Bonus Physical {bonus.PhysicalAbility}
+                Bonus Mental {bonus.MentalAbility}
+                Bonus Tactical {bonus.TacticalAbility}
+                Cap {bonus.Cap}
+                """);
 
         _squadronState = new SquadronState
         {
@@ -311,12 +349,14 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
         _waitingMissionId = -1;
 
         var missionAttributes = selectedMission.PossibleAttributes[idx];
+        var affinities = TryReadMissionAffinityFromUld(out var readAffinities) ? readAffinities : [];
 
         if (CurrentSquadronMissionResults != null &&
             CurrentSquadronMissionResults.Mission.Id == selectedMission.Id &&
             CurrentSquadronMissionResults.MissionAttributes.PhysicalAbility == missionAttributes.PhysicalAbility &&
             CurrentSquadronMissionResults.MissionAttributes.MentalAbility == missionAttributes.MentalAbility &&
             CurrentSquadronMissionResults.MissionAttributes.TacticalAbility == missionAttributes.TacticalAbility &&
+            CurrentSquadronMissionResults.MissionAffinities.SequenceEqual(affinities) &&
             CurrentSquadronMissionResults.TaskResult != null &&
             !CurrentSquadronMissionResults.TaskResult.IsCompleted)
         {
@@ -327,6 +367,8 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
         {
             Mission = selectedMission,
             MissionAttributes = missionAttributes,
+            WeeklySelectParam = idx,
+            MissionAffinities = affinities,
             TaskResult = Task.Run(() =>
             {
                 var solver = new SquadronSolver(_pluginLog, _squadronState, Trainings);
@@ -494,6 +536,61 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
 
         return 0;
     }
+    // create another method to get the current mission's Mission Affinity
+    // base it on TryReadRequiredAttributesFromUld
+    /// <summary>
+    /// Reads Mission Affinity from:
+    /// root NodeList[30], NodeList[29], NodeList[28]
+    /// </summary>
+    
+    private unsafe bool TryReadMissionAffinityFromUld(out List<string> affinities)
+    {
+        affinities = new List<string>();
+        if (!TryGetExpeditionUnit(out var unit))
+        {
+            _pluginLog.Warning("GcArmyExpedition unit not visible to check mission affinities");
+            return false;
+        }
+
+        var rootList = unit->UldManager.NodeList;
+        var rootNodeCount = unit->UldManager.NodeListCount;
+        if (rootNodeCount < 31)
+        {
+            _pluginLog.Warning("Not enough nodes to read mission affinities");
+            return false;
+        }
+        string? ReadText(int index)
+        {
+            var node = rootList[index];
+            if (node == null || node->Type != NodeType.Text)
+                return null;
+
+            var ptr = ((AtkTextNode*)node)->NodeText;
+            return ptr.IsEmpty ? string.Empty : GenericHelpers.ReadSeString(&ptr).GetText();
+        }
+
+        var first = ReadText(30);
+        var second = ReadText(29);
+        var third = ReadText(28);
+        if (string.IsNullOrEmpty(first) || second == null || third == null)
+        {
+            _pluginLog.Warning("Could not read mission affinity nodes");
+            return false;
+        }
+
+        if (first != "None")
+        {
+            affinities.Add(first.ToLowerInvariant());
+            if (!string.IsNullOrEmpty(second))
+                affinities.Add(second.ToLowerInvariant());
+            if (!string.IsNullOrEmpty(third))
+                affinities.Add(third.ToLowerInvariant());
+        }
+        _pluginLog.Information($"[Squadronista] Mission affinities read: [{string.Join(", ", affinities)}]");
+
+        return true;
+    }
+
     public SquadronState? GetSquadronState() => _squadronState;
 
     public void Dispose()
@@ -514,6 +611,10 @@ public sealed class SquadronistaPlugin : IDalamudPlugin
     {
         public required SquadronMission Mission { get; init; }
         public required Attributes MissionAttributes { get; set; }
+        public required int WeeklySelectParam { get; init; }
+        public required List<string> MissionAffinities { get; init; }
         public Task<SquadronSolver.CalculationResults>? TaskResult { get; init; }
     }
+
+    private static readonly Regex PercentageExtractorRegex = new(@"(\d+)%", RegexOptions.Compiled);
 }
