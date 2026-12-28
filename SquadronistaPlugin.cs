@@ -117,6 +117,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
 
         _pluginInterface.UiBuilder.Draw += _windowSystem.Draw;
         _pluginInterface.UiBuilder.OpenConfigUi += ToggleMainWindow;
+        _pluginInterface.UiBuilder.OpenMainUi += OpenMainWindow;
         _clientState.Logout += ResetCharacterSpecificData;
 
         _addonLifecycle.RegisterListener(AddonEvent.PostSetup, "GcArmyMemberList", UpdateSquadronState);
@@ -127,6 +128,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
     private void OnCommand(string command, string args) => ToggleMainWindow();
 
     private void ToggleMainWindow() => _mainWindow.IsOpen = !_mainWindow.IsOpen;
+    private void OpenMainWindow() => _mainWindow.IsOpen = true;
 
     private void ResetCharacterSpecificData(int type, int code)
     {
@@ -137,6 +139,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
 
     private unsafe void UpdateSquadronState(AddonEvent type, AddonArgs args)
     {
+        OpenMainWindow();
         _pluginLog.Information("Updating squadron state...");
 
         var gcArmyManager = GcArmyManager.Instance();
@@ -600,6 +603,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
         _windowSystem.RemoveAllWindows();
         _pluginInterface.UiBuilder.Draw -= _windowSystem.Draw;
         _pluginInterface.UiBuilder.OpenConfigUi -= ToggleMainWindow;
+        _pluginInterface.UiBuilder.OpenMainUi -= OpenMainWindow;
         _clientState.Logout -= ResetCharacterSpecificData;
         _addonLifecycle.UnregisterListener(UpdateSquadronState);
         _addonLifecycle.UnregisterListener(UpdateExpeditionState);
