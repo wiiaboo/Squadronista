@@ -3,7 +3,7 @@
     <AssemblyName>Squadronista</AssemblyName>
     <Authors>liza</Authors>
     <Version>1.0.0.4</Version>
-	<TargetFramework>net11.0-windows7.0</TargetFramework>
+	<TargetFramework>net10.0-windows7.0</TargetFramework>
     <Description>Squadron Mission Solver</Description>
     <PackageProjectUrl>https://github.com/VeraNala/Squadronista</PackageProjectUrl>
     <IsPackable>false</IsPackable>
