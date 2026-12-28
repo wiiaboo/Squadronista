@@ -94,6 +94,45 @@ internal sealed class MainWindow : LWindow, IDisposable
 
     public override unsafe void DrawContent()
     {
+        var state = _plugin.GetSquadronState();
+        if (state == null)
+        {
+            ImGui.Text("Squadron state is null");
+            return;
+        }
+
+        if (ImGui.Button("Copy Squadron JSON"))
+        {
+            var squadronJson = new Dictionary<string, object>
+            {
+                ["recruits"] = state.Members
+                    .OrderBy(member => member.EnlistmentTimestamp)
+                    .Select((member, idx) => new { idx, recruit = member.ToJson() })
+                    .ToDictionary(member => member.idx + 1, member => member.recruit),
+                ["rank"] = state.Bonus?.Cap ?? 0
+            };
+
+            if (_plugin.CurrentSquadronMissionResults is { } exportResults)
+            {
+                squadronJson["mission"] = exportResults.Mission.Id switch
+                {
+                    <= 15 => exportResults.Mission.Id - 1,
+                    _ => exportResults.Mission.Id - 2
+                };
+                squadronJson["missionLevel"] = exportResults.Mission.Level;
+                squadronJson["weeklySelect"] = exportResults.WeeklySelectParam;
+                squadronJson["requirements"] = new List<int> { exportResults.MissionAttributes.PhysicalAbility, exportResults.MissionAttributes.MentalAbility, exportResults.MissionAttributes.TacticalAbility };
+                squadronJson["training"] = new List<int> { state.Bonus?.PhysicalAbility ?? 0, state.Bonus?.MentalAbility ?? 0, state.Bonus?.TacticalAbility ?? 0 };
+                squadronJson["missionAffinities"] = exportResults.MissionAffinities;
+            }
+
+            ImGui.SetClipboardText(JsonSerializer.Serialize(squadronJson, new JsonSerializerOptions
+            {
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                WriteIndented = true
+            }));
+        }
+
         var agentExpedition = AgentGcArmyExpedition.Instance();
         if (agentExpedition == null || agentExpedition->SelectedRow >= _plugin.AvailableMissions.Count)
         {
@@ -115,41 +154,6 @@ internal sealed class MainWindow : LWindow, IDisposable
             ImGui.Text("Recalculating...");
             return;
         }
-
-        var state = _plugin.GetSquadronState();
-        if (state == null)
-        {
-            ImGui.Text("Squadron state is null");
-            return;
-        }
-
-        
-        if (ImGui.Button("Copy Squadron JSON"))
-        {
-            var squadronJson = new 
-            {
-                recruits = state.Members
-                    .OrderBy(member => member.EnlistmentTimestamp)
-                    .Select((member, idx) => new {idx, recruit = member.ToJson()})
-                    .ToDictionary(member => member.idx + 1, member => member.recruit),
-                rank = state.Bonus?.Cap ?? 0,
-                mission = missionResults.Mission.Id switch {
-                    <=15 => missionResults.Mission.Id-1,
-                    _ => missionResults.Mission.Id-2
-                },
-                missionLevel = missionResults.Mission.Level,
-                weeklySelect = missionResults.WeeklySelectParam,
-                requirements = new List<int> { missionResults.MissionAttributes.PhysicalAbility, missionResults.MissionAttributes.MentalAbility, missionResults.MissionAttributes.TacticalAbility },
-                training = new List<int> { state.Bonus?.PhysicalAbility ?? 0, state.Bonus?.MentalAbility ?? 0, state.Bonus?.TacticalAbility ?? 0 },
-                missionAffinities = missionResults.MissionAffinities
-            };
-
-            ImGui.SetClipboardText(JsonSerializer.Serialize(squadronJson, new JsonSerializerOptions {
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-                WriteIndented = true
-            }));
-        }
-
 
         // Display mission name with requirements in parentheses
         ImGui.Text($"{selectedMission.Name} ({missionResults.MissionAttributes.PhysicalAbility} / {missionResults.MissionAttributes.MentalAbility} / {missionResults.MissionAttributes.TacticalAbility})");
