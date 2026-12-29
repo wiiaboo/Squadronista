@@ -25,7 +25,7 @@ public sealed class SquadronSolver
     this._pluginLog = pluginLog;
     this._state = state;
     this._trainings = trainings;
-    this._memberCombinations = (IReadOnlyList<List<SquadronMember>>) this.MakeCombinations<SquadronMember>(this._state.Members, 4).DistinctBy<List<SquadronMember>, string>((Func<List<SquadronMember>, string>) (x => string.Join("|", (IEnumerable<string>) x.Select<SquadronMember, string>((Func<SquadronMember, string>) (y => y.Name)).Order<string>()))).ToList<List<SquadronMember>>().AsReadOnly();
+    this._memberCombinations = (IReadOnlyList<List<SquadronMember>>) this.MakeCombinations<SquadronMember>([..this._state.Members.OrderBy(member => member.EnlistmentTimestamp)], 4).DistinctBy<List<SquadronMember>, string>((Func<List<SquadronMember>, string>) (x => string.Join("|", (IEnumerable<string>) x.Select<SquadronMember, string>((Func<SquadronMember, string>) (y => y.Name)).Order<string>()))).ToList<List<SquadronMember>>().AsReadOnly();
     foreach (List<SquadronMember> memberCombination in (IEnumerable<List<SquadronMember>>) this._memberCombinations)
       pluginLog.Verbose($"Squadron member combination: {string.Join(" ", memberCombination.Select<SquadronMember, string>((Func<SquadronMember, string>) (x => x.Name)))} → {memberCombination.Sum<SquadronMember>((Func<SquadronMember, int>) (x => x.PhysicalAbility))} / {memberCombination.Sum<SquadronMember>((Func<SquadronMember, int>) (x => x.MentalAbility))} / {memberCombination.Sum<SquadronMember>((Func<SquadronMember, int>) (x => x.TacticalAbility))}", Array.Empty<object>());
     this._allBonusCombinations = (IReadOnlyList<BonusAttributes>) this.CalculateAllBonuses().Where<BonusAttributes>((Func<BonusAttributes, bool>) (x => x != this._state.Bonus)).ToList<BonusAttributes>().AsReadOnly();
@@ -241,8 +241,8 @@ public sealed class SquadronSolver
     public string ToLabel()
     {
       if (this.Trainings.Count == 0)
-        return $"{this.ToSuccessProbability()}%%, no training";
-      return $"{this.ToSuccessProbability()}%%";
+        return $"{this.ToSuccessProbability()}%, no training";
+      return $"{this.ToSuccessProbability()}%";
     }
   }
 
