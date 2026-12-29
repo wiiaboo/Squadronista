@@ -90,7 +90,10 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
                         PhysicalAbility = x.ExpeditionParams[i].RequiredPhysical,
                         MentalAbility = x.ExpeditionParams[i].RequiredMental,
                         TacticalAbility = x.ExpeditionParams[i].RequiredTactical
-                    }).ToList().AsReadOnly()
+                    }).ToList().AsReadOnly(),
+                PercentBase = x.PercentBase,
+                PerStatMet = x.ExpeditionParams.Count > 0 ? x.ExpeditionParams[0].PercentPhysicalMet : 20,
+                AllStatsMet = x.ExpeditionParams.Count > 0 ? x.ExpeditionParams[0].PercentAllMet : 20
             }).ToList().AsReadOnly() ?? new List<SquadronMission>().AsReadOnly();
 
         // Load all trainings from game data

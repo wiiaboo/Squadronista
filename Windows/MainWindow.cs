@@ -228,13 +228,15 @@ internal sealed class MainWindow : LWindow, IDisposable
             missionResults.MissionAttributes.PhysicalAbility,
             missionResults.MissionAttributes.MentalAbility,
             missionResults.MissionAttributes.TacticalAbility,
-            bestResult.MatchingAttributes);
+            missionResults.Mission.PercentBase,
+            missionResults.Mission.PerStatMet,
+            missionResults.Mission.AllStatsMet);
 
         // Display success rate with color
         var rateColor = successRate >= 100 ? ImGuiColors.HealerGreen :
-                       successRate >= 80 ? ImGuiColors.DalamudYellow :
+                       successRate >= 60 ? ImGuiColors.DalamudYellow :
                        ImGuiColors.DalamudRed;
-        ImGui.TextColored(rateColor, $"{successRate}%%");
+        ImGui.TextColored(rateColor, $"{successRate}%");
         ImGui.SameLine();
 
         // Display training status
@@ -299,25 +301,13 @@ internal sealed class MainWindow : LWindow, IDisposable
 
     private static int CalculateSuccessRate(int physicalTotal, int mentalTotal, int tacticalTotal,
                                      int physicalReq, int mentalReq, int tacticalReq,
-                                     int matchingAttributes)
+                                     int percentBase, int perStatMet, int allStatsMet)
     {
         int matchCount = 0;
         if (physicalTotal >= physicalReq) matchCount++;
         if (mentalTotal >= mentalReq) matchCount++;
         if (tacticalTotal >= tacticalReq) matchCount++;
-
-        if (matchCount >= matchingAttributes)
-        {
-            // Calculate bonus based on how much we exceed requirements
-            var physicalBonus = Math.Max(0, physicalTotal - physicalReq);
-            var mentalBonus = Math.Max(0, mentalTotal - mentalReq);
-            var tacticalBonus = Math.Max(0, tacticalTotal - tacticalReq);
-            var totalBonus = physicalBonus + mentalBonus + tacticalBonus;
-
-            return Math.Min(100, 60 + (totalBonus / 3));
-        }
-
-        return 50; // Base rate if requirements not met
+        return Math.Min(100, percentBase + matchCount * perStatMet + (matchCount == 3 ? allStatsMet : 0));
     }
 
     public void Dispose()
