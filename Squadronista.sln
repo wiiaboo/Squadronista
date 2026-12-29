@@ -13,6 +13,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		Squadronista.json = Squadronista.json
 	EndProjectSection
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Squadronista.Tests", "Tests\Squadronista.Tests.csproj", "{2323490F-D239-4C57-A109-627639F4C334}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -23,6 +25,10 @@ Global
 		{12345678-1234-1234-1234-123456789012}.Debug|x64.Build.0 = Debug|x64
 		{12345678-1234-1234-1234-123456789012}.Release|x64.ActiveCfg = Release|x64
 		{12345678-1234-1234-1234-123456789012}.Release|x64.Build.0 = Release|x64
+		{2323490F-D239-4C57-A109-627639F4C334}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2323490F-D239-4C57-A109-627639F4C334}.Debug|x64.Build.0 = Debug|Any CPU
+		{2323490F-D239-4C57-A109-627639F4C334}.Release|x64.ActiveCfg = Release|Any CPU
+		{2323490F-D239-4C57-A109-627639F4C334}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

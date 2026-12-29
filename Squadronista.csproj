@@ -12,6 +12,10 @@
     <PackageReference Include="ECommons" Version="3.2.1.30" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="Tests\**\*.cs" />
+  </ItemGroup>
+
 
   <ItemGroup>
     <Reference Include="LLib">
