@@ -39,9 +39,10 @@ public sealed class SquadronSolver
     {
       IsFlaggedMission = mission.IsFlaggedMission
     };
-    
-    int requiredMatchingStats = mission.IsFlaggedMission ? 3 : 2;
-    results.Results.AddRange(SolveFor(mission, missionAttributes, requiredMatchingStats));
+
+    results.Results.AddRange(SolveFor(mission, missionAttributes, 3));
+    if (results.Results.Count == 0 && !mission.IsFlaggedMission)
+      results.Results.AddRange(SolveFor(mission, missionAttributes, 2));
     
     return results;
   }
