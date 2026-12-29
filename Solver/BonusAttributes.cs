@@ -7,52 +7,61 @@ public sealed class BonusAttributes : Attributes, IEquatable<BonusAttributes>
 {
     public required int Cap { get; init; }
 
-    public BonusAttributes ApplyTraining(Training training)
+    /// <returns>The new attributes, or null if the training cannot be applied.</returns>
+    public BonusAttributes? ApplyTraining(Training training)
     {
-        if (PhysicalAbility + MentalAbility + TacticalAbility == Cap)
+        if (PhysicalAbility + MentalAbility + TacticalAbility >= Cap &&
+            (training.PhysicalGained != 0 || training.MentalGained != 0 || training.TacticalGained != 0))
         {
             int cappedPhysicalGained = training.CappedPhysicalGained;
             int cappedMentalGained = training.CappedMentalGained;
             int cappedTacticalGained = training.CappedTacticalGained;
-            int num1 = PhysicalAbility + cappedPhysicalGained;
-            int num2 = MentalAbility + cappedMentalGained;
-            int num3 = TacticalAbility + cappedTacticalGained;
-            Fix(ref num1, cappedPhysicalGained, ref num2, cappedMentalGained, ref num3, cappedTacticalGained);
-            Fix(ref num2, cappedMentalGained, ref num1, cappedPhysicalGained, ref num3, cappedTacticalGained);
-            Fix(ref num3, cappedTacticalGained, ref num1, cappedPhysicalGained, ref num2, cappedMentalGained);
-            
+            int physical = PhysicalAbility + cappedPhysicalGained;
+            int mental = MentalAbility + cappedMentalGained;
+            int tactical = TacticalAbility + cappedTacticalGained;
+            if (!Fix(ref physical, ref mental, cappedMentalGained, ref tactical, cappedTacticalGained) ||
+                !Fix(ref mental, ref physical, cappedPhysicalGained, ref tactical, cappedTacticalGained) ||
+                !Fix(ref tactical, ref physical, cappedPhysicalGained, ref mental, cappedMentalGained))
+                return null;
+
             return new BonusAttributes
             {
-                PhysicalAbility = num1,
-                MentalAbility = num2,
-                TacticalAbility = num3,
+                PhysicalAbility = physical,
+                MentalAbility = mental,
+                TacticalAbility = tactical,
                 Cap = Cap
             };
         }
-        
+
         return new BonusAttributes
         {
             PhysicalAbility = PhysicalAbility + training.PhysicalGained,
             MentalAbility = MentalAbility + training.MentalGained,
             TacticalAbility = TacticalAbility + training.TacticalGained,
-            Cap = Cap + training.PhysicalGained + training.MentalGained + training.TacticalGained
+            Cap = Cap
         };
     }
 
-    private static void Fix(
+    private static bool Fix(
         ref int mainStat,
-        int mainGained,
         ref int otherStatA,
         int otherGainedA,
         ref int otherStatB,
         int otherGainedB)
     {
-        if (mainGained <= 0 || mainStat <= 0)
-            return;
+        if (mainStat >= 0)
+            return true;
+
+        int deficit = -mainStat;
+        if (otherGainedA < 0 && otherStatA >= deficit)
+            otherStatA -= deficit;
+        else if (otherGainedB < 0 && otherStatB >= deficit)
+            otherStatB -= deficit;
+        else
+            return false;
+
         mainStat = 0;
-        int num = Math.Abs(mainGained) / 2;
-        otherStatA += otherGainedA >= 0 ? num : -num;
-        otherStatB += otherGainedB >= 0 ? (Math.Abs(mainGained) - num) : -(Math.Abs(mainGained) - num);
+        return true;
     }
 
     public bool Equals(BonusAttributes? other)

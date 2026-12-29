@@ -20,6 +20,7 @@ public class BonusAttributesTests
 
         var result = attributes.ApplyTraining(training);
 
+        Assert.NotNull(result);
         AssertValidAttributes(result);
         Assert.Equal(40 + physicalGain, result.PhysicalAbility);
         Assert.Equal(40 + mentalGain, result.MentalAbility);
@@ -66,9 +67,6 @@ public class BonusAttributesTests
     [InlineData(0, 200, 200, 0, 40, 0)]
     [InlineData(200, 0, 200, 40, 0, 0)]
     [InlineData(200, 200, 0, 40, 0, 0)]
-    [InlineData(0, 160, 240, 0, 20, 20)]
-    [InlineData(160, 0, 240, 20, 0, 20)]
-    [InlineData(160, 240, 0, 20, 20, 0)]
     public void ApplyTraining_AtCap_WhenStatWouldBecomeNegative_ClampsAndPreservesTotal(
         int physical, int mental, int tactical, int physicalGain, int mentalGain, int tacticalGain)
     {
@@ -76,9 +74,68 @@ public class BonusAttributesTests
 
         var result = attributes.ApplyTraining(CreateTraining(physicalGain, mentalGain, tacticalGain));
 
+        Assert.NotNull(result);
         AssertValidAttributes(result);
         Assert.Equal(400, result.PhysicalAbility + result.MentalAbility + result.TacticalAbility);
         Assert.Equal(400, result.Cap);
+    }
+
+    [Theory]
+    [InlineData(0, 160, 240, 0, 20, 20)]
+    [InlineData(160, 0, 240, 20, 0, 20)]
+    [InlineData(160, 240, 0, 20, 20, 0)]
+    [InlineData(20, 180, 200, 0, 20, 20)]
+    [InlineData(180, 20, 200, 20, 0, 20)]
+    [InlineData(180, 200, 20, 20, 20, 0)]
+    [InlineData(380, 20, 0, 40, 0, 0)]
+    public void ApplyTraining_AtCap_WhenRequiredTransferIsUnavailable_ReturnsNull(
+        int physical, int mental, int tactical, int physicalGain, int mentalGain, int tacticalGain)
+    {
+        var attributes = CreateAttributes(physical, mental, tactical, 400);
+
+        var result = attributes.ApplyTraining(CreateTraining(physicalGain, mentalGain, tacticalGain));
+
+        Assert.Null(result);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(280)]
+    [InlineData(400)]
+    public void ApplyTraining_ValidStates_PreserveAttributeConstraints(int cap)
+    {
+        var trainings = new[]
+        {
+            CreateTraining(40, 0, 0), CreateTraining(0, 40, 0), CreateTraining(0, 0, 40),
+            CreateTraining(20, 20, 0), CreateTraining(20, 0, 20), CreateTraining(0, 20, 20),
+            CreateTraining(0, 0, 0)
+        };
+
+        for (var total = 0; total <= cap; total += 40)
+        {
+            for (var physical = 0; physical <= total; physical += 20)
+            {
+                for (var mental = 0; mental <= total - physical; mental += 20)
+                {
+                    var attributes = CreateAttributes(physical, mental, total - physical - mental, cap);
+                    foreach (var training in trainings)
+                    {
+                        var result = attributes.ApplyTraining(training);
+                        if (result == null)
+                        {
+                            Assert.Equal(cap, total);
+                            continue;
+                        }
+
+                        AssertValidAttributes(result);
+                        Assert.Equal(cap, result.Cap);
+                        Assert.Equal(
+                            Math.Min(cap, total + training.PhysicalGained + training.MentalGained + training.TacticalGained),
+                            result.PhysicalAbility + result.MentalAbility + result.TacticalAbility);
+                    }
+                }
+            }
+        }
     }
 
     private static BonusAttributes CreateAttributes(int physical, int mental, int tactical, int cap)

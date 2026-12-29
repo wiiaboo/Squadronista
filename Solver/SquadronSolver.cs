@@ -166,8 +166,8 @@ public sealed class SquadronSolver
           this._pluginLog.Verbose($"  From {newTraining.PhysicalAbility} / {newTraining.MentalAbility} / {newTraining.TacticalAbility}", Array.Empty<object>());
           foreach (Training training in this._trainings)
           {
-            BonusAttributes key = newTraining.ApplyTraining(training);
-            if (key.PhysicalAbility >= 0 && key.MentalAbility >= 0 && key.TacticalAbility >= 0 && !this._calculatedTrainings.ContainsKey(key))
+            BonusAttributes? key = newTraining.ApplyTraining(training);
+            if (key != null && !_calculatedTrainings.ContainsKey(key))
             {
               this._pluginLog.Verbose($"  → {key.PhysicalAbility} / {key.MentalAbility} / {key.TacticalAbility} with {training.Name} (c = {key.Cap})", Array.Empty<object>());
               this._calculatedTrainings[key] = this._calculatedTrainings[newTraining].Concat(new[] { training }).ToList().AsReadOnly();
