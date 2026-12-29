@@ -97,7 +97,7 @@ internal sealed class MainWindow : LWindow, IDisposable
         var state = _plugin.GetSquadronState();
         if (state == null)
         {
-            ImGui.Text("Squadron state is null");
+            ImGui.Text("Squadron data unavailable. Try opening the squadron member list.");
             return;
         }
 

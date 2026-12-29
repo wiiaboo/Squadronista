@@ -35,6 +35,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
     private readonly IAddonLifecycle _addonLifecycle;
     private readonly ICommandManager _commandManager;
     private readonly IGameGui _gameGui;
+    private readonly IFramework _framework;
     private readonly IReadOnlyList<SquadronMission> _allMissions;
     private readonly MainWindow _mainWindow;
 
@@ -54,7 +55,8 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
         IDataManager dataManager,
         IAddonLifecycle addonLifecycle,
         ICommandManager commandManager,
-        IGameGui gameGui)
+        IGameGui gameGui,
+        IFramework framework)
     {
         if (dataManager == null)
             throw new ArgumentNullException(nameof(dataManager));
@@ -67,6 +69,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
         _addonLifecycle = addonLifecycle;
         _commandManager = commandManager;
         _gameGui = gameGui;
+        _framework = framework;
 
         // Load all missions from game data
         _allMissions = dataManager.GetExcelSheet<GcArmyExpedition>()
@@ -123,6 +126,33 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
         _addonLifecycle.RegisterListener(AddonEvent.PostSetup, "GcArmyMemberList", UpdateSquadronState);
         _addonLifecycle.RegisterListener(AddonEvent.PostSetup, "GcArmyExpedition", UpdateExpeditionState);
         _addonLifecycle.RegisterListener(AddonEvent.PostUpdate, "GcArmyExpedition", CheckForMissionChange);
+        _framework.Update += CheckExpeditionOnLoad;
+    }
+
+    private unsafe void CheckExpeditionOnLoad(IFramework framework)
+    {
+        framework.Update -= CheckExpeditionOnLoad;
+        if (!TryGetExpeditionUnit(out var expedition))
+            return;
+
+        OpenMainWindow();
+        RefreshExpeditionState(expedition);
+
+        var memberList = _gameGui.GetAddonByName("GcArmyMemberList", 1);
+        if (memberList == null || memberList.Address == nint.Zero)
+        {
+            _pluginLog.Warning("Cannot initialize squadron state: GcArmyMemberList is not available");
+            return;
+        }
+
+        var memberListUnit = (AtkUnitBase*)memberList.Address;
+        if (!memberListUnit->IsReady)
+        {
+            _pluginLog.Warning("Cannot initialize squadron state: GcArmyMemberList setup is incomplete");
+            return;
+        }
+
+        RefreshSquadronState(memberListUnit);
     }
 
     private void OnCommand(string command, string args) => ToggleMainWindow();
@@ -140,7 +170,18 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
     private unsafe void UpdateSquadronState(AddonEvent type, AddonArgs args)
     {
         OpenMainWindow();
+        RefreshSquadronState((AtkUnitBase*)args.Addon.Address, args as AddonSetupArgs);
+    }
+
+    private unsafe void RefreshSquadronState(AtkUnitBase* addon, AddonSetupArgs? setupArgs = null)
+    {
         _pluginLog.Information("Updating squadron state...");
+
+        if (addon == null)
+        {
+            _pluginLog.Warning("Cannot initialize squadron state: GcArmyMemberList is unavailable");
+            return;
+        }
 
         var gcArmyManager = GcArmyManager.Instance();
         if (gcArmyManager == null)
@@ -159,6 +200,22 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
         var members = new List<SquadronMember>();
         var memberCount = gcArmyManager->GetMemberCount();
         _pluginLog.Debug($"Found {memberCount} squadron members");
+
+        var displayedMemberCount = Math.Min(memberCount, 8u);
+        var requiredValueCount = displayedMemberCount == 0 ? 0 : 17 + (displayedMemberCount - 1) * 15;
+        var values = addon->AtkValues;
+        uint valueCount = addon->AtkValuesCount;
+        if (requiredValueCount > 0 && (values == null || valueCount < requiredValueCount) && setupArgs != null)
+        {
+            values = (AtkValue*)setupArgs.AtkValues;
+            valueCount = setupArgs.AtkValueCount;
+        }
+
+        if (requiredValueCount > 0 && (values == null || valueCount < requiredValueCount))
+        {
+            _pluginLog.Warning($"Cannot initialize squadron state: GcArmyMemberList has {valueCount} values for {displayedMemberCount} members");
+            return;
+        }
 
         for (uint i = 0; i < memberCount && i < 8; i++)
         {
@@ -188,16 +245,15 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
             for (int z = 0; z < memberCount && z < 8; z++)
             {
                 var nameIndex = 6 + z * 15;
-                var n = (AtkUnitBase*)args.Addon.Address;
-                var n2 = n->AtkValues[nameIndex];
+                var n2 = values[nameIndex];
                 if (n2.Type == ValueType.String)
                 {
                     if (n2.GetValueAsString() == name)
                     {
-                        physical = n->AtkValues[13 + z * 15].Int;
-                        mental = n->AtkValues[14 + z * 15].Int;
-                        tactical = n->AtkValues[15 + z * 15].Int;
-                        bonusChanceString = (string)n->AtkValues[16 + z * 15].String;
+                        physical = values[13 + z * 15].Int;
+                        mental = values[14 + z * 15].Int;
+                        tactical = values[15 + z * 15].Int;
+                        bonusChanceString = (string)values[16 + z * 15].String;
                         // Extract bonus chance from bonusChanceString, it'll be a String containing an integer value immediatelly followed by a percent sign
                         // Example: "when accompanying a marauder, physical ability for all squadron members is increased by 3%"
                         var bonusChanceMatch = PercentageExtractorRegex.Match(bonusChanceString);
@@ -283,16 +339,24 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
     }
 
     private unsafe void UpdateExpeditionState(AddonEvent type, AddonArgs args)
+        => RefreshExpeditionState((AtkUnitBase*)args.Addon.Address);
+
+    private unsafe void RefreshExpeditionState(AtkUnitBase* addon)
     {
         _pluginLog.Information("Updating expedition state...");
 
-        var addon = (AddonGcArmyExpedition*)args.Addon.Address;
         if (addon == null)
+        {
+            _pluginLog.Warning("Cannot initialize expedition state: GcArmyExpedition is not available");
             return;
+        }
 
         var agent = FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentGcArmyExpedition.Instance();
         if (agent == null)
+        {
+            _pluginLog.Warning("Cannot initialize expedition state: GcArmyExpedition agent is not available");
             return;
+        }
 
         // Update available missions
         AvailableMissions = _allMissions.ToList();
@@ -340,7 +404,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
             return;
         }
 
-       var idx = FindMatchingIndex(selectedMission.PossibleAttributes, required);
+        var idx = FindMatchingIndex(selectedMission.PossibleAttributes, required);
         if (idx < 0)
         {
             _waitingForCorrectRequiredAttrs = true;
@@ -545,7 +609,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
     /// Reads Mission Affinity from:
     /// root NodeList[30], NodeList[29], NodeList[28]
     /// </summary>
-    
+
     private unsafe bool TryReadMissionAffinityFromUld(out List<string> affinities)
     {
         affinities = new List<string>();
@@ -598,6 +662,7 @@ public sealed partial class SquadronistaPlugin : IDalamudPlugin
 
     public void Dispose()
     {
+        _framework.Update -= CheckExpeditionOnLoad;
         _commandManager.RemoveHandler("/squadronista");
         _commandManager.RemoveHandler("/squad");
         _windowSystem.RemoveAllWindows();
